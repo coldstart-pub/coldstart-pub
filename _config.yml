@@ -1,0 +1,23 @@
+title: Cold Start
+tagline: "Desde cero, cada vez"
+description: "Notas de operación. Errores que se volvieron IOC."
+author: coldstart
+baseurl: ""
+url: ""
+
+# GitHub Pages / Jekyll
+theme: null
+markdown: kramdown
+kramdown:
+  input: GFM
+  syntax_highlighter: rouge
+
+plugins:
+  - jekyll-feed
+
+permalink: /:title/
+
+exclude:
+  - Gemfile
+  - Gemfile.lock
+  - README.md
