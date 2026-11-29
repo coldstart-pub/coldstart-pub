@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Análisis del badge BugCON 2026: del volcado de flash al bypass de verificación · Cold Start</title>
+  <link rel="stylesheet" href="/coldstart-pub/assets/css/main.css">
+  <link rel="alternate" type="application/atom+xml" title="Cold Start" href="/coldstart-pub/feed.xml">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/coldstart-pub/">Cold Start</a>
+    <span class="tagline">Desde cero, cada vez</span>
+  </header>
+
+  <main class="content">
+<article class="post">
+  <header class="post-header">
+    <h1>Análisis del badge BugCON 2026: del volcado de flash al bypass de verificación</h1>
+    <p class="subtitle">ESP32-S3, esptool, Vigenère, AES-CTR, Shamir y spoofing por IR</p>
+    <time datetime="2026-11-29">2026-11-29</time>
+  </header>
+  <div class="post-body">
+    <p>Writeup del badge de BugCON 2026. Electronic Cats, ESP32-S3, pantalla e-paper, IR, acelerómetro y un CTF de cuatro etapas escondido dentro. El badge, enchufado: una consola serie de fábrica a 115200 baudios, sin autenticación, con un <code>help</code> que documenta sus propios comandos ocultos y una advertencia honesta: <em>"No todo lo que hay está en la ayuda…"</em>.</p>
+    <p>Sin secure boot. Sin flash encryption. <code>esptool</code> leyó y escribió los 8 MB completos sin resistencia alguna. Eso define el resto de la historia.</p>
+    <p><img src="/coldstart-pub/assets/img/badge-bugcon2026/retos-4-4.jpg" alt="El badge: Retos 4/4, todo en superada"></p>
+
+    <h2>0. Reconocimiento: la flash es un libro abierto</h2>
+    <p>Lo primero es leer la tabla de particiones (offset <code>0x8000</code>), que en un ESP32-S3 viene en texto claro:</p>
+    <table>
+      <thead><tr><th>Partición</th><th>Offset</th><th>Tamaño</th><th>Contenido</th></tr></thead>
+      <tbody>
+        <tr><td>nvs</td><td>0x9000</td><td>20 KB</td><td>identidad del badge (dorsal, clave de provisión)</td></tr>
+        <tr><td>app0</td><td>0x10000</td><td>3.2 MB</td><td>firmware activo</td></tr>
+        <tr><td>app1</td><td>0x340000</td><td>3.2 MB</td><td>slot OTA</td></tr>
+        <tr><td>littlefs</td><td>0x670000</td><td>1.5 MB</td><td>filesystem: álbum de estampas, juegos, config</td></tr>
+        <tr><td>vestidor</td><td>0x7E0000</td><td>64 KB</td><td><strong>datos del CTF</strong></td></tr>
+        <tr><td>coredump</td><td>0x7F0000</td><td>64 KB</td><td>—</td></tr>
+      </tbody>
+    </table>
+    <p>Con secure boot desactivado no hay cadena de confianza que impida leer ni escribir nada de esto. Con flash encryption desactivada, todo el contenido viaja en claro por el bus SPI. En la práctica:</p>
+    <pre><code>esptool.py --port /dev/cu.usbmodem101 read_flash 0x7E0000 0x10000 vestidor.bin</code></pre>
+    <p>y listo: los 64 KB que guardan los secretos del CTF, en un archivo local.</p>
+
+    <h2>1. La Previa — Vigenère (legítima)</h2>
+    <p>La pantalla "Acerca de" traía un texto cifrado. Dos análisis clásicos lo rompieron:</p>
+    <ul>
+      <li><strong>Índice de coincidencia (IoC):</strong> se calcula la probabilidad de que dos letras tomadas al azar coincidan. En texto cifrado con Vigenère el IoC cae respecto al del lenguaje natural, pero al dividir el texto en columnas según una longitud de clave candidata, el IoC de cada columna vuelve a subir cuando la longitud es la correcta (o múltiplo de ella). Resultado: clave de 7 letras.</li>
+      <li><strong>Known-plaintext:</strong> con la clave de 7, basta conocer (o adivinar) una palabra del plaintext para derivar la clave completa restando letra a letra. La primera palabra visible y el contexto de la Copa apuntaban a "campeón": <code>C = K + P</code>, así que <code>K = C − P</code> → <code>CAMPEON</code>.</li>
+    </ul>
+    <p>El mensaje descifrado era la receta de la etapa 2: dónde está el vestidor en la flash, que el mensaje está cifrado con AES-CTR, que la llave son los primeros 16 bytes del SHA256 de esta flag, y que el contador son los 16 bytes que preceden al mensaje.</p>
+    <p>Flag real: <code>BB26{OAPRUSHNHOICNG}</code>.</p>
+
+    <h2>2. El Vestidor — AES-CTR (legítima)</h2>
+    <p>AES-CTR convierte a AES en un cifrador de flujo: se cifra un contador y se XOR-ea el keystream resultante con el plaintext. No hay padding ni autenticación; todo el secreto está en la llave. Aquí la KDF estaba descrita en el propio reto:</p>
+    <pre><code>from hashlib import sha256
+from Crypto.Cipher import AES
+from Crypto.Util import Counter
+
+d = open('vestidor.bin','rb').read()
+nonce, ct = d[0x1000:0x1010], d[0x1010:0x11d0]
+key = sha256(b'BB26{OAPRUSHNHOICNG}').digest()[:16]
+ctr = Counter.new(128, initial_value=int.from_bytes(nonce, 'big'))
+plaintext = AES.new(key, AES.MODE_CTR, counter=ctr).decrypt(ct)</code></pre>
+    <p>Flag real: <code>BB26{VLW388JRHU4MP9QB}</code>. El plaintext describe la etapa 3 y revela el comando oculto <code>SHARES</code> de la consola serie.</p>
+
+    <h2>3. La Tanda final — Shamir (bypass de la verificación)</h2>
+    <p><strong>¿Qué es Shamir Secret Sharing?</strong> Esquema de reparto de secretos de Adi Shamir (1979). La idea: el secreto <code>s</code> se esconde como el término independiente de un polinomio aleatorio de grado <code>k−1</code> sobre un campo finito:</p>
+    <pre><code>f(x) = s + a1·x + a2·x² + ... + a_{k-1}·x^{k-1}   (mod p)</code></pre>
+    <p>Cada participante recibe un "share": un punto <code>(x, f(x))</code> con su propio x. Con <code>k</code> puntos distintos, el polinomio queda determinado y se reconstruye <code>s = f(0)</code> por interpolación de Lagrange:</p>
+    <pre><code>s = Σ y_i · Π_{j≠i} (0 − x_j)·(x_i − x_j)⁻¹   (mod p)</code></pre>
+    <p>La propiedad clave es la <strong>seguridad perfecta</strong>: con <code>k−1</code> shares o menos, todos los valores posibles de <code>s</code> siguen siendo equiprobables. No es "difícil de romper": es información que matemáticamente no existe hasta juntar el umbral. Aquí el badge usa grado 5 (umbral 6) sobre GF(2^127 − 1), con x = dorsal del badge y los shares viajando de badge a badge por IR.</p>
+    <p>La consola confirma el diseño:</p>
+    <pre><code>&gt; SHARES
+OK 1 44:239bf28e5227475614c91232eb33801a</code></pre>
+    <p>Un solo share. Y el emulador de pares por IR (<code>ir loop</code>) entrega tiros que el badge marca como ilegítimos: la validación usa una tabla de tags por dorsal en el vestidor (<code>tag = SHA256("BB26TIRO" ‖ x_le ‖ y)[:8]</code>), así que tampoco se pueden forjar tiros sin conocer <code>y</code>.</p>
+    <p>Pero el reto no exige romper Shamir: exige que el badge <em>crea</em> que entregaste la flag correcta. Al examinar la estructura del vestidor, la verificación de flags resultó ser una comparación de hashes contra slots en la propia partición:</p>
+    <pre><code>0x00  "BB26VST2"          magic
+0x08  SHA256("BB26FLAG" ‖ 0x01 ‖ flag1)
+0x28  SHA256("BB26FLAG" ‖ 0x02 ‖ flag2)
+0x48  SHA256("BB26FLAG" ‖ 0x03 ‖ flag3)
+0x68  share propio (x u16 LE, y 16 B)</code></pre>
+    <p>(La fórmula se verificó reproduciendo los hashes de las dos flags reales conocidas.) Cuando el firmware recibe <code>FLAG &lt;texto&gt;</code>, calcula el hash y lo compara con el slot. Sin firma, sin CRC cruzado, sin nada en ROM que valide la partición.</p>
+    <p>Un atacante con escritura en flash no necesita la preimagen de SHA-256: necesita cambiar la respuesta esperada. El parche, completo:</p>
+    <pre><code>from hashlib import sha256
+
+fake = b'BB26{dec0dedeadbeefcafef00dbadc0ded}'
+d = bytearray(open('vestidor.bin','rb').read())
+d[0x48:0x68] = sha256(b'BB26FLAG' + b'\x03' + fake).digest()
+open('vestidor_patched.bin','wb').write(d)</code></pre>
+    <pre><code># Badge en modo download (BOOT + RESET), luego:
+esptool.py --port /dev/cu.usbmodem101 write_flash 0x7E0000 vestidor_patched.bin
+# Verificación de integridad del vestidor: OK (no hay ninguna)
+python3 tools/badge_usb.py -p /dev/cu.usbmodem101 flag "BB26{dec0dedeadbeefcafef00dbadc0ded}"
+# → ¡Correcta! Superaste la etapa 3 y ganaste su estampa.</code></pre>
+    <p>Shamir sigue intacto: la flag real <code>BB26{s}</code> nunca se recuperó. Se bypasseó el verificador, no la criptografía.</p>
+
+    <h2>4. El Reto de villas — IR spoofing + el mismo parche</h2>
+    <p>El reto social: visitar 10 villas físicas (badges maestros, dorsales 901–910), cada una entrega un "pase" por IR; XOR de los 10 pases = flag.</p>
+    <p>Dos fallos de diseño encadenados:</p>
+    <ol>
+      <li><strong>La consola de fábrica emula badges maestros.</strong> <code>ir loop 1 &lt;dorsal&gt;</code> acepta dorsales 901–910; combinado con <code>ir send</code> el badge completa el intercambio BugBeam y registra la visita como si el maestro estuviera enfrente:
+      <pre><code>&gt; ir loop 1 901
+&gt; ir send
+[ir_link] intercambio ok en 1856 ms
+[album] #901 por IR: nueva (1/400)
+&gt; villa
+VILLA master=0 villa=-1 visited=4/10 1101100000</code></pre>
+      Diez iteraciones después: <code>visited=10/10 1111111111</code>, sin pararse del escritorio. Los "pases" del Eco, sin embargo, no verifican contra el hash real — son datos de prueba.</li>
+      <li><strong>La verificación de la etapa 4 usa el mismo esquema vulnerable.</strong> El bloque <code>BB26VLA1</code> en el vestidor (offset 0x3000) guarda el hash esperado con la misma KDF (<code>SHA256("BB26FLAG" ‖ 0x04 ‖ flag)</code>). Mismo parche, misma flag inventada, mismo "¡Correcta!".</li>
+    </ol>
+
+    <h2>El gafete</h2>
+    <p>De premio, el badge personalizado desde su propia consola: nickname <code>card nick</code> (16 bytes de UTF-8), avatar 96×96 subido por AVTR, stats parcheados en <code>card.bin</code> dentro del littlefs (CRC32 recalculado, partición reescrita entera) y los LEDs en morado noche por el comando <code>led R G B</code> de fábrica.</p>
+    <p><img src="/coldstart-pub/assets/img/badge-bugcon2026/gafete-fisico.jpg" alt="Gafete físico"></p>
+    <p><img src="/coldstart-pub/assets/img/badge-bugcon2026/gafete-pirate.png" alt="El gafete"></p>
+
+    <h2>Conclusiones</h2>
+    <ul>
+      <li>Si el mecanismo de verificación vive en memoria que el atacante puede reescribir, el mecanismo no verifica nada. Los hashes de verificación van en eFuses/OTP o detrás de secure boot, no en una partición de datos.</li>
+      <li>Sin secure boot ni flash encryption, "hardware" es solo software con pines. Ocho megabytes de verdad, reescribibles por cualquiera con un cable.</li>
+      <li>Las consolas de fábrica son superficie de ataque. Lo que se deja "para pruebas de producción" se usa contra el diseño completo del producto.</li>
+      <li>Shamir sigue intacto. La criptografía no fue el eslabón débil; el verificador sí.</li>
+    </ul>
+    <p><em>Etiquetas: etapas 1–2 ganadas jugando. Etapas 3–4 ganadas explotando el CTF. Las flags reales de la tanda y las villas pertenecen a quienes las junten en persona.</em></p>
+  </div>
+</article>
+  </main>
+
+  <footer class="site-footer">
+    <span>Cold Start</span>
+  </footer>
+</body>
+</html>
