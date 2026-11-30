@@ -228,3 +228,75 @@ body { transition: background 0.3s; }
   background: #121218;
   padding: 1rem 1.2rem;
 }
+
+/* ===== redesign global v2 ===== */
+:root {
+  --bg2: #0b0b10;
+  --glow: rgba(124, 92, 214, 0.25);
+}
+
+body {
+  background:
+    radial-gradient(1000px 500px at 80% -10%, var(--glow), transparent 60%),
+    radial-gradient(800px 400px at -10% 110%, rgba(124,92,214,0.12), transparent 60%),
+    var(--bg2);
+  min-height: 100vh;
+}
+
+/* header tipo barra, con glow de acento */
+.site-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--code-border);
+  padding: 2rem 0 1.4rem;
+  margin-bottom: 2.2rem;
+  position: relative;
+}
+.site-header::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 40%;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--accent), transparent);
+}
+.brand {
+  font-size: 1.3rem;
+  background: linear-gradient(90deg, #e6e6f0, var(--accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.tagline { font-size: 0.8rem; }
+
+/* títulos de post más grandes */
+.post-body h1 { font-size: 1.5rem; }
+.post-body h2 { font-size: 1.15rem; margin-top: 2.2rem; }
+.post-header h1 {
+  font-size: 1.7rem;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.post-header .subtitle {
+  color: var(--accent);
+  font-size: 0.95rem;
+  margin-top: 0.3rem;
+}
+
+/* selección de texto en acento */
+::selection { background: var(--accent-dim); color: #fff; }
+
+/* scrollbar discreta */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--code-border); border-radius: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* footer con detalle */
+.site-footer::before {
+  content: "~/coldstart $";
+  display: block;
+  color: var(--accent-dim);
+  margin-bottom: 0.3rem;
+  font-size: 0.8rem;
+}
