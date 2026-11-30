@@ -121,3 +121,110 @@ pre code { background: none; padding: 0; }
 
 /* límite para imágenes dentro de posts */
 .post-body img { max-width: 600px; width: 100%; height: auto; display: block; margin: 1.2rem 0; }
+
+/* ===== refresh visual coldstart ===== */
+:root {
+  --accent: #a78bfa;        /* morado badge */
+  --accent-dim: #7c5cd6;
+  --code-bg: #16161c;
+  --code-border: #26263a;
+  --code-fg: #d8d8e6;
+}
+
+body { transition: background 0.3s; }
+
+.brand:hover { color: var(--accent); }
+.brand { transition: color 0.2s; }
+
+/* encabezados de post con regla de acento */
+.post-body h1, .post-body h2 {
+  border-left: 3px solid var(--accent);
+  padding-left: 0.7rem;
+  letter-spacing: -0.01em;
+}
+
+/* enlaces con acento y subrayado animado */
+.post-body a, .intro a {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.2s, color 0.2s;
+}
+.post-body a:hover, .intro a:hover {
+  color: #c4b5fd;
+  border-bottom-color: #c4b5fd;
+}
+
+/* bloques de código con borde y sombra suave */
+.post-body pre {
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+  border-radius: 8px;
+  padding: 1rem 1.1rem;
+  overflow-x: auto;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.35);
+}
+.post-body code { color: var(--code-fg); }
+.post-body p code, .post-body li code, .post-body td code {
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+  border-radius: 4px;
+  padding: 0.08em 0.35em;
+  font-size: 0.92em;
+}
+.post-body pre code { background: none; border: none; padding: 0; font-size: 0.95em; }
+
+/* blockquote estilo nota */
+.post-body blockquote {
+  margin: 1.2rem 0;
+  padding: 0.6rem 1rem;
+  border-left: 3px solid var(--accent-dim);
+  background: #14141a;
+  border-radius: 0 8px 8px 0;
+  color: var(--fg);
+}
+.post-body blockquote p { margin: 0; }
+
+/* tablas legibles */
+.post-body table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.2rem 0;
+  font-size: 0.92rem;
+}
+.post-body th, .post-body td {
+  border: 1px solid var(--rule);
+  padding: 0.45rem 0.7rem;
+  text-align: left;
+}
+.post-body th { background: #14141a; color: var(--accent); }
+
+/* imágenes con borde redondeado y sombra */
+.post-body img {
+  border-radius: 10px;
+  box-shadow: 0 4px 24px rgba(0,0,0,0.45);
+}
+
+/* tarjetas en el índice */
+.post-list li {
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: 0.9rem 1.1rem;
+  margin-bottom: 0.8rem;
+  background: #121218;
+  transition: border-color 0.25s, transform 0.15s;
+}
+.post-list li:hover {
+  border-color: var(--accent-dim);
+  transform: translateX(4px);
+}
+.post-list a:hover { color: var(--accent); text-decoration: none; }
+
+/* intro destacada */
+.intro {
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 10px 10px 0;
+  background: #121218;
+  padding: 1rem 1.2rem;
+}
